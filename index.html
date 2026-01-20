@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Premium EVM Election Demo</title>
+
+<style>
+body{
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+    color:white;
+    text-align:center;
+}
+
+.container{
+    width:700px;
+    margin:25px auto;
+    background:#fff;
+    color:#000;
+    padding:25px;
+    border-radius:18px;
+    box-shadow:0 0 30px rgba(0,0,0,0.45);
+}
+
+.party{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:14px;
+    margin:12px 0;
+    border-radius:12px;
+    border:2px solid #ddd;
+}
+
+.party.winner{
+    border:3px solid gold;
+    background:#fff7d6;
+}
+
+.icon{font-size:32px}
+.party-name{
+    flex:1;
+    text-align:left;
+    margin-left:12px;
+    font-weight:bold;
+}
+
+/* HIDE COUNT FROM VOTERS */
+.count{
+    display:none;
+}
+
+/* EVM BUTTON */
+.vote-btn{
+    width:70px;
+    height:38px;
+    background:#2ecc71;
+    border:none;
+    border-radius:8px;
+    color:white;
+    font-weight:bold;
+    cursor:pointer;
+    box-shadow:0 5px #1e9e54;
+}
+
+/* PHYSICAL BUTTON PRESS */
+.vote-btn:active{
+    transform:translateY(4px);
+    box-shadow:0 1px #1e9e54;
+}
+
+/* RED LED */
+.led{
+    width:10px;
+    height:10px;
+    background:#444;
+    border-radius:50%;
+    margin-left:10px;
+    box-shadow:0 0 3px #000;
+}
+
+/* LED GLOW */
+.led.on{
+    background:red;
+    box-shadow:0 0 12px red;
+}
+
+.admin-btn{
+    background:#2980b9;
+    padding:8px 18px;
+    border:none;
+    color:white;
+    border-radius:8px;
+    cursor:pointer;
+    margin-top:15px;
+}
+
+/* RESULT */
+.result{
+    display:none;
+    margin-top:20px;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+th,td{
+    border:1px solid #ccc;
+    padding:8px;
+}
+
+/* WINNER BANNER */
+.winner-banner{
+    background:gold;
+    padding:12px;
+    font-size:20px;
+    font-weight:bold;
+    margin-bottom:10px;
+    border-radius:10px;
+}
+
+/* GREEN EVM CONFIRMATION */
+.evm-confirm{
+    position:fixed;
+    inset:0;
+    background:#00a651;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    z-index:9999;
+    animation:flash 0.7s ease forwards;
+}
+
+.evm-box{
+    background:white;
+    padding:30px 45px;
+    border-radius:16px;
+    text-align:center;
+}
+
+.tick{
+    font-size:52px;
+    color:#00a651;
+}
+
+@keyframes flash{
+    0%{opacity:0}
+    20%{opacity:1}
+    80%{opacity:1}
+    100%{opacity:0}
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h2>🗳️ COLLEGE ELECTION – EVM DEMO</h2>
+<p><b>Your Vote • Your Voice</b></p>
+
+<div class="party" id="p0">
+    <div class="icon">🌍</div>
+    <div class="party-name">Green Earth Party</div>
+    <div class="count" id="c0">0</div>
+    <div class="led" id="l0"></div>
+    <button class="vote-btn" onclick="vote(0)">VOTE</button>
+</div>
+
+<div class="party" id="p1">
+    <div class="icon">📚</div>
+    <div class="party-name">Education Growth Party</div>
+    <div class="count" id="c1">0</div>
+    <div class="led" id="l1"></div>
+    <button class="vote-btn" onclick="vote(1)">VOTE</button>
+</div>
+
+<div class="party" id="p2">
+    <div class="icon">💻</div>
+    <div class="party-name">Digital India Party</div>
+    <div class="count" id="c2">0</div>
+    <div class="led" id="l2"></div>
+    <button class="vote-btn" onclick="vote(2)">VOTE</button>
+</div>
+
+<div class="party" id="p3">
+    <div class="icon">👩‍💼</div>
+    <div class="party-name">Women Empowerment Party</div>
+    <div class="count" id="c3">0</div>
+    <div class="led" id="l3"></div>
+    <button class="vote-btn" onclick="vote(3)">VOTE</button>
+</div>
+
+<div class="party" id="p4">
+    <div class="icon">🚫</div>
+    <div class="party-name">NOTA</div>
+    <div class="count" id="c4">0</div>
+    <div class="led" id="l4"></div>
+    <button class="vote-btn" onclick="vote(4)">VOTE</button>
+</div>
+
+<button class="admin-btn" onclick="adminLogin()">🔐 Admin Results</button>
+<div class="result" id="result"></div>
+</div>
+
+<script>
+const adminPassword="admin123";
+const names=[
+"Green Earth Party",
+"Education Growth Party",
+"Digital India Party",
+"Women Empowerment Party",
+"NOTA"
+];
+
+let votes=JSON.parse(localStorage.getItem("votes"))||Array(5).fill(0);
+
+/* ONE CONSISTENT AUDIO CONTEXT */
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+/* EVM BEEP */
+function playBeep(){
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.type="square";
+    osc.frequency.setValueAtTime(800,audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.25,audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.12);
+    osc.start();
+    osc.stop(audioCtx.currentTime+0.12);
+}
+
+/* GREEN CONFIRMATION */
+function evmConfirm(){
+    const d=document.createElement("div");
+    d.className="evm-confirm";
+    d.innerHTML=`<div class="evm-box">
+        <div class="tick">✔✔</div>
+        <b>VOTE RECORDED</b>
+    </div>`;
+    document.body.appendChild(d);
+    setTimeout(()=>d.remove(),700);
+}
+
+/* VOTE */
+function vote(i){
+    playBeep();
+    evmConfirm();
+    votes[i]++;
+    localStorage.setItem("votes",JSON.stringify(votes));
+
+    const led=document.getElementById("l"+i);
+    led.classList.add("on");
+    setTimeout(()=>led.classList.remove("on"),600);
+}
+
+/* ADMIN RESULT */
+function adminLogin(){
+    if(prompt("Admin password")!==adminPassword){
+        alert("Wrong password");
+        return;
+    }
+
+    let max=Math.max(...votes);
+    let winIndex=votes.indexOf(max);
+
+    let html=`<div class="winner-banner">🏆 Winner: ${names[winIndex]}</div>
+    <table><tr><th>Party</th><th>Votes</th></tr>`;
+
+    votes.forEach((v,i)=>{
+        html+=`<tr><td>${names[i]}</td><td>${v}</td></tr>`;
+        document.getElementById("p"+i).classList.toggle("winner",i===winIndex);
+    });
+
+    html+="</table>";
+    document.getElementById("result").style.display="block";
+    document.getElementById("result").innerHTML=html;
+}
+</script>
+
+</body>
+</html>
